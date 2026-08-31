@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CoinDCX Futures Algo Bot - Quantum Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- TOP NAVIGATION BAR -->
+    <header class="navbar">
+      <div class="nav-left">
+        <div class="logo-badge">
+          <div class="logo-icon">⚡</div>
+          <div class="logo-text">
+            <span class="brand-title">QUANTUM<span class="highlight">ALGO</span></span>
+            <span class="brand-sub">CoinDCX Futures Terminal</span>
+          </div>
+        </div>
+        <div class="status-chip" id="botStatusChip">
+          <span class="status-dot"></span>
+          <span id="botStatusText">INITIALIZING</span>
+        </div>
+        <div class="mode-badge live" id="modeBadge">
+          <span id="modeText">LIVE TRADING 🔥</span>
+        </div>
+      </div>
+
+      <div class="nav-center">
+        <div class="ticker-ribbon" id="tickerRibbon">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <button class="btn btn-outline" id="btnToggleMode" onclick="toggleTradingMode()">
+          <span class="btn-icon">🔄</span> Switch Mode
+        </button>
+        <button class="btn btn-primary" id="btnStartStop" onclick="toggleBotEngine()">
+          <span class="btn-icon" id="startStopIcon">▶</span> <span id="startStopText">Start Bot</span>
+        </button>
+        <button class="btn btn-danger" onclick="triggerPanicClose()">
+          <span class="btn-icon">⚠️</span> Panic Close All
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN DASHBOARD CONTENT -->
+    <main class="dashboard-body">
+      <!-- TOP METRIC CARDS ROW -->
+      <section class="metrics-grid">
+        <div class="metric-card glass-card">
+          <div class="metric-header">
+            <span class="metric-title">CoinDCX Live Wallet Balance</span>
+            <span class="metric-icon">💰</span>
+          </div>
+          <div class="metric-value" id="portfolioValue">₹0.00 INR</div>
+          <div class="metric-footer">
+            <span>Available: <strong id="availableBalance">₹0.00 INR + 0.00 USDT</strong></span>
+          </div>
+        </div>
+
+        <div class="metric-card glass-card">
+          <div class="metric-header">
+            <span class="metric-title">Used Capital (Margin)</span>
+            <span class="metric-icon">🔒</span>
+          </div>
+          <div class="metric-value" id="lockedMargin">$0.00</div>
+          <div class="metric-footer">
+            <span>Utilization: <strong id="marginUtilizationPct">0.0%</strong></span>
+            <span>Max Cap: <strong>30% / trade</strong></span>
+          </div>
+        </div>
+
+        <div class="metric-card glass-card">
+          <div class="metric-header">
+            <span class="metric-title">Unrealized PnL</span>
+            <span class="metric-icon">📊</span>
+          </div>
+          <div class="metric-value" id="unrealizedPnl">$0.00</div>
+          <div class="metric-footer">
+            <span>Active Positions: <strong id="openPositionsCount">0</strong></span>
+            <span>Max Allowed: <strong id="maxPositionsLimit">3</strong></span>
+          </div>
+        </div>
+
+        <div class="metric-card glass-card">
+          <div class="metric-header">
+            <span class="metric-title">Win Rate & Trades</span>
+            <span class="metric-icon">🎯</span>
+          </div>
+          <div class="metric-value" id="winRate">0.0%</div>
+          <div class="metric-footer">
+            <span>Total: <strong id="totalTrades">0</strong></span>
+            <span>Profit Factor: <strong id="profitFactor">1.00</strong></span>
+          </div>
+        </div>
+
+        <div class="metric-card glass-card">
+          <div class="metric-header">
+            <span class="metric-title">Active Strategy</span>
+            <span class="metric-icon">🧠</span>
+          </div>
+          <div class="metric-value small-text" id="activeStrategyName">Alpha Trend Sniper</div>
+          <div class="metric-footer">
+            <span>Timeframe: <strong id="activeTimeframe">5m</strong></span>
+            <span>Leverage: <strong id="activeLeverage">5x</strong></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- MIDDLE CONTENT: CHART & POSITIONS + SIDEBAR -->
+      <div class="main-split">
+        <!-- LEFT: CHART + POSITION TABLES -->
+        <div class="content-left">
+          <!-- CHART CONTAINER -->
+          <div class="glass-card chart-card">
+            <div class="card-header">
+              <div class="header-left">
+                <span class="card-title">Live Market Chart</span>
+                <select id="pairSelect" class="select-dropdown" onchange="changeChartPair()">
+                  <option value="B-BTC_USDT">BTC/USDT (CoinDCX Futures)</option>
+                  <option value="B-ETH_USDT">ETH/USDT (CoinDCX Futures)</option>
+                  <option value="B-SOL_USDT">SOL/USDT (CoinDCX Futures)</option>
+                  <option value="B-BNB_USDT">BNB/USDT (CoinDCX Futures)</option>
+                  <option value="B-XRP_USDT">XRP/USDT (CoinDCX Futures)</option>
+                </select>
+                <div class="timeframe-buttons">
+                  <button class="tf-btn" onclick="changeTimeframe('1m', this)">1m</button>
+                  <button class="tf-btn" onclick="changeTimeframe('5m', this)">5m</button>
+                  <button class="tf-btn active" onclick="changeTimeframe('15m', this)">15m</button>
+                  <button class="tf-btn" onclick="changeTimeframe('1h', this)">1h</button>
+                </div>
+              </div>
+              <div class="header-right">
+                <span class="live-price-tag" id="chartLivePrice">$--.--</span>
+              </div>
+            </div>
+            <div class="chart-canvas-wrapper">
+              <canvas id="tradingChart"></canvas>
+            </div>
+          </div>
+
+          <!-- ACTIVE POSITIONS TABLE -->
+          <div class="glass-card table-card">
+            <div class="card-header">
+              <span class="card-title">Active Futures Positions</span>
+              <span class="badge" id="positionsBadge">0 Open</span>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="positionsTable">
+                <thead>
+                  <tr>
+                    <th>Pair</th>
+                    <th>Side</th>
+                    <th>Size</th>
+                    <th>Used Capital</th>
+                    <th>Entry Price</th>
+                    <th>Mark Price</th>
+                    <th>Stop Loss</th>
+                    <th>Take Profit</th>
+                    <th>PnL (ROE%)</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="positionsTableBody">
+                  <tr>
+                    <td colspan="10" class="empty-state">No open positions. Bot is monitoring market signals...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- RECENT CLOSED TRADES -->
+          <div class="glass-card table-card">
+            <div class="card-header">
+              <span class="card-title">Closed Trades History</span>
+              <button class="btn btn-sm btn-ghost" onclick="resetPaperAccount()">Reset Simulation</button>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="historyTable">
+                <thead>
+                  <tr>
+                    <th>Pair</th>
+                    <th>Side</th>
+                    <th>Size</th>
+                    <th>Entry</th>
+                    <th>Exit</th>
+                    <th>Net PnL</th>
+                    <th>ROE %</th>
+                    <th>Exit Reason</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTableBody">
+                  <tr>
+                    <td colspan="8" class="empty-state">No closed trade records yet.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: CONTROLS, STRATEGY, BACKTEST & ACTIVITY STREAM -->
+        <!-- RIGHT: CONTROLS, STRATEGY, BACKTEST & ACTIVITY STREAM -->
+        <div class="content-right">
+          <!-- STRATEGY & BOT CONTROLS -->
+          <div class="glass-card control-panel">
+            <div class="card-header">
+              <span class="card-title">Engine Configuration</span>
+            </div>
+            <div class="form-group">
+              <label>Strategy (सक्रिय ट्रेडिंग स्ट्रैटेजी)</label>
+              <select id="strategySelect" class="form-control" onchange="updateStrategy()">
+                <option value="sideways_range_master">Sideways Range Master (ADX + Donchian + StochRSI)</option>
+                <option value="triple_supertrend_scalper" selected>Triple Supertrend Scalper (70%+ Win-Rate)</option>
+                <option value="smc_liquidity_fvg">SMC Liquidity & FVG Sniper (70%+ Win-Rate)</option>
+                <option value="ema_rsi_volume">EMA 9/21 + RSI + Volume Surge (High Win-Rate)</option>
+                <option value="trend_sniper">Alpha Trend Sniper (200 EMA + ADX + Pullback)</option>
+                <option value="mean_reversion">Bollinger Mean Reversion</option>
+                <option value="bb_outside_trigger">Bollinger Outside Candle Trigger</option>
+                <option value="momentum_trend">Momentum Trend (Supertrend + MACD)</option>
+                <option value="breakout_atr">Volatility Breakout (ATR Channels)</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label>Leverage</label>
+                <select id="leverageSelect" class="form-control" onchange="saveSettings()">
+                  <option value="2">2x</option>
+                  <option value="3">3x</option>
+                  <option value="5">5x</option>
+                  <option value="10">10x</option>
+                  <option value="15">15x</option>
+                  <option value="20" selected>20x</option>
+                </select>
+              </div>
+              <div class="form-group col-6">
+                <label>Max Trade Capital (₹ INR - Max: ₹1000)</label>
+                <input type="number" id="maxTradeMarginInrInput" class="form-control" value="1000" step="50" min="100" max="50000" onchange="saveSettings()" placeholder="1000">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label>Risk / Stop Loss (₹ INR)</label>
+                <input type="number" id="riskInrInput" class="form-control" value="50" step="5" min="10" max="5000" onchange="saveSettings()" placeholder="50">
+              </div>
+              <div class="form-group col-6">
+                <label>Target / Take Profit (₹ INR)</label>
+                <input type="number" id="targetInrInput" class="form-control" value="150" step="10" min="20" max="15000" onchange="saveSettings()" placeholder="150">
+              </div>
+            </div>
+
+            <div class="form-group checkbox-group">
+              <label class="custom-checkbox">
+                <input type="checkbox" id="trailingSlCheck" checked onchange="saveSettings()">
+                <span class="checkmark"></span>
+                <span>Enable Trailing Stop Loss</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- QUICK MANUAL TRADING PANEL -->
+          <div class="glass-card manual-trade-panel">
+            <div class="card-header">
+              <span class="card-title">⚡ Quick Manual Order (मैन्युअल ट्रेड)</span>
+              <span class="badge" id="manualTradeModeBadge" style="color: #f43f5e; border-color: rgba(244,63,94,0.4); background: rgba(244,63,94,0.15);">LIVE REAL ORDER ⚠️</span>
+            </div>
+            
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label>Trading Pair</label>
+                <select id="manualPairSelect" class="form-control">
+                  <option value="B-BTC_USDT" selected>BTC/USDT</option>
+                  <option value="B-ETH_USDT">ETH/USDT</option>
+                  <option value="B-SOL_USDT">SOL/USDT</option>
+                  <option value="B-BNB_USDT">BNB/USDT</option>
+                  <option value="B-XRP_USDT">XRP/USDT</option>
+                </select>
+              </div>
+              <div class="form-group col-6">
+                <label>Order Size / Qty</label>
+                <input type="number" id="manualQtyInput" class="form-control" value="0.01" step="0.001" min="0.001" placeholder="Quantity">
+              </div>
+            </div>
+
+            <div class="form-row" style="margin-top: 10px; display: flex; gap: 8px;">
+              <button class="btn btn-primary" style="flex: 1; background: #10b981; border: none; font-weight: 700; padding: 10px;" onclick="executeManualTrade('BUY')">
+                ▲ BUY / LONG
+              </button>
+              <button class="btn btn-danger" style="flex: 1; background: #f43f5e; border: none; font-weight: 700; padding: 10px;" onclick="executeManualTrade('SELL')">
+                ▼ SELL / SHORT
+              </button>
+            </div>
+            <div id="manualTradeStatus" style="margin-top: 8px; font-size: 12px; text-align: center; color: var(--accent-cyan); display: none;"></div>
+          </div>
+
+          <!-- SIMPLE CLEAN BACKTESTER CARD -->
+          <div class="glass-card backtest-panel">
+            <div class="card-header">
+              <span class="card-title">Strategy Backtester (बैकटेस्ट सिमुलेटर)</span>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label>Strategy</label>
+                <select id="btStrategySelect" class="form-control">
+                  <option value="sideways_range_master">Sideways Range Master (ADX + Donchian + StochRSI)</option>
+                  <option value="triple_supertrend_scalper" selected>Triple Supertrend Scalper (70%+ Win-Rate)</option>
+                  <option value="smc_liquidity_fvg">SMC Liquidity & FVG Sniper (70%+ Win-Rate)</option>
+                  <option value="ema_rsi_volume">EMA 9/21 + RSI + Volume Surge (High Win-Rate)</option>
+                  <option value="trend_sniper">Alpha Trend Sniper (200 EMA + ADX)</option>
+                  <option value="mean_reversion">Bollinger Mean Reversion</option>
+                  <option value="bb_outside_trigger">Bollinger Outside Trigger</option>
+                  <option value="momentum_trend">Momentum Trend (Supertrend)</option>
+                  <option value="breakout_atr">Volatility Breakout (ATR)</option>
+                </select>
+              </div>
+              <div class="form-group col-6">
+                <label>Pair</label>
+                <select id="btPairSelect" class="form-control">
+                  <option value="B-BTC_USDT" selected>BTC/USDT</option>
+                  <option value="B-BNB_USDT">BNB/USDT</option>
+                  <option value="B-SOL_USDT">SOL/USDT</option>
+                  <option value="B-XRP_USDT">XRP/USDT</option>
+                  <option value="B-ETH_USDT">ETH/USDT</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label>Timeframe</label>
+                <select id="btTfSelect" class="form-control">
+                  <option value="15m" selected>15m</option>
+                  <option value="5m">5m</option>
+                  <option value="1h">1h</option>
+                  <option value="1d">1d</option>
+                </select>
+              </div>
+              <div class="form-group col-6">
+                <label>Lot Size</label>
+                <input type="number" id="btLotSizeInput" class="form-control" value="1" step="0.01" min="0.001" placeholder="1.0">
+              </div>
+            </div>
+
+            <button class="btn btn-secondary btn-block" onclick="runBacktest()">
+              <span class="btn-icon">⚡</span> Run Backtest
+            </button>
+
+            <div id="backtestResults" class="backtest-results-box" style="display: none;">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <!-- TELEGRAM ALERTS PANEL -->
+          <div class="glass-card telegram-panel" style="border: 1px solid rgba(0, 180, 255, 0.25); background: rgba(10, 25, 45, 0.65);">
+            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="card-title" style="color: #38bdf8;">📢 Telegram Mobile Alerts (अलर्ट्स)</span>
+              <span class="badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4);">LIVE ALERTS</span>
+            </div>
+            <p style="font-size: 12px; color: #94a3b8; margin: 4px 0 10px 0; line-height: 1.4;">
+              हर ट्रेड एंट्री, स्टॉप लॉस, टेक प्रॉफिट व ट्रेलिंग SL का रियल-टाइम अलर्ट सीधे अपने टेलीग्राम पर पाएं।
+            </p>
+            <button class="btn btn-outline btn-block" style="border-color: #38bdf8; color: #38bdf8; font-weight: 600;" onclick="sendTelegramTestAlert()">
+              <span class="btn-icon">✈️</span> Send Test Telegram Alert
+            </button>
+            <div id="tgStatusMsg" style="margin-top: 6px; font-size: 11px; text-align: center; display: none;"></div>
+          </div>
+
+
+
+          <!-- ACTIVITY LOGS STREAM -->
+          <div class="glass-card logs-panel">
+            <div class="card-header">
+              <span class="card-title">Live Event Stream</span>
+              <span class="live-pulse"></span>
+            </div>
+            <div class="logs-container" id="activityLogs">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

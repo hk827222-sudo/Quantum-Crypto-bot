@@ -1,0 +1,13 @@
+version: '3.8'
+
+services:
+  crypto-bot:
+    build: .
+    container_name: quantum_crypto_bot
+    restart: always
+    ports:
+      - "5000:5000"
+    env_file:
+      - .env
+    volumes:
+      - ./:/app
