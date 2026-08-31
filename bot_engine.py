@@ -32,7 +32,7 @@ class BotEngine:
     """
 
     def __init__(self):
-        self.mode = TRADING_MODE  # 'LIVE' (Real Money) or 'PAPER' (Simulation)
+        self.mode = "LIVE"  # Strictly 'LIVE' Real Money Trading on CoinDCX
         self.high_liquidity_pairs = list(HIGH_LIQUIDITY_PAIRS)
         # Filter active pairs to ensure ONLY high-liquidity coins are traded
         self.active_pairs = [p for p in DEFAULT_PAIRS if p in self.high_liquidity_pairs] or list(self.high_liquidity_pairs[:5])
@@ -264,11 +264,18 @@ class BotEngine:
             # LIVE Mode: Get real balance & active positions from CoinDCX
             balances = self.client.get_balances()
             usdt_bal = 0.0
+            inr_bal = 0.0
             if isinstance(balances, list):
                 for b in balances:
-                    if str(b.get("currency", "")).upper() == "USDT":
+                    cur = str(b.get("currency", "")).upper()
+                    if cur == "USDT":
                         usdt_bal = float(b.get("balance", 0.0))
-            equity = usdt_bal if usdt_bal > 0 else 100.0
+                    elif cur == "INR":
+                        inr_bal = float(b.get("balance", 0.0))
+            
+            usd_rate = self.risk_manager.usd_inr_rate or 90.0
+            inr_to_usdt = inr_bal / usd_rate if usd_rate > 0 else 0.0
+            equity = usdt_bal + inr_to_usdt
             
             raw_pos = self.client.get_futures_positions()
             current_open_count = len([p for p in raw_pos if float(p.get("active_pos", 0.0)) != 0.0]) if isinstance(raw_pos, list) else 0
@@ -530,19 +537,20 @@ class BotEngine:
             usd_inr = self.risk_manager.usd_inr_rate or 90.0
             inr_in_usdt = inr_bal / usd_inr if usd_inr > 0 else 0.0
             total_equity = usdt_bal + inr_in_usdt + locked_margin + unrealized_pnl
-            total_inr_val = inr_bal + (usdt_bal * usd_inr)
+            total_inr_val = inr_bal + (usdt_bal * usd_inr) + (locked_margin * usd_inr) + (unrealized_pnl * usd_inr)
+            self.live_trade_history = self._load_live_trade_history()
             wins = sum(1 for t in self.live_trade_history if float(t.get("net_pnl", 0)) > 0)
             total_t = len(self.live_trade_history)
             wr = round((wins / total_t * 100), 1) if total_t > 0 else 0.0
 
             account_summary = {
-                "balance_usdt": usdt_bal,
-                "inr_balance": inr_bal,
-                "total_portfolio_value": total_equity,
-                "total_inr_value": total_inr_val,
-                "available_balance_usdt": usdt_bal,
-                "margin_locked_usdt": locked_margin,
-                "unrealized_pnl_usdt": unrealized_pnl,
+                "balance_usdt": round(usdt_bal, 4),
+                "inr_balance": round(inr_bal, 4),
+                "total_portfolio_value": round(total_equity, 2),
+                "total_inr_value": round(total_inr_val, 2),
+                "available_balance_usdt": round(usdt_bal, 4),
+                "margin_locked_usdt": round(locked_margin, 2),
+                "unrealized_pnl_usdt": round(unrealized_pnl, 2),
                 "open_positions": live_open_positions,
                 "open_positions_count": len(live_open_positions),
                 "order_history": self.live_trade_history,

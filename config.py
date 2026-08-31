@@ -25,8 +25,10 @@ COINDCX_PUBLIC_URL = os.getenv("COINDCX_PUBLIC_URL", "https://public.coindcx.com
 API_KEY = os.getenv("COINDCX_API_KEY", "")
 API_SECRET = os.getenv("COINDCX_API_SECRET", "")
 
-# Default Trading Mode: 'LIVE' (Real Money Execution) or 'PAPER' (Simulation)
+# Default Trading Mode: Strictly 'LIVE' (Real Money Execution)
 TRADING_MODE = os.getenv("TRADING_MODE", "LIVE").upper()
+if TRADING_MODE != "LIVE":
+    TRADING_MODE = "LIVE"
 
 # Whitelist of strictly Top High-Liquidity Crypto Futures Pairs on CoinDCX
 # Low liquidity / shitcoins are strictly filtered out to prevent slippage and manipulation

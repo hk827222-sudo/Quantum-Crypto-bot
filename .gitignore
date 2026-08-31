@@ -1,0 +1,25 @@
+# Environment variables (API keys & secrets)
+.env
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Local database / runtime trade state files
+live_trades_history.json
+paper_trading_data.json
+
+# Logs
+*.log
+
+# OS generated files
+desktop.ini
+Thumbs.db
+.DS_Store
+
+# Virtual Environment
+venv/
+env/
+.venv/

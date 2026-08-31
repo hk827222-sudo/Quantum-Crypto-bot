@@ -278,9 +278,15 @@ class CoinDCXClient:
     def get_futures_positions(self) -> List[Dict[str, Any]]:
         """
         Fetches all open futures positions, leverage, entry price, and unrealized PnL.
+        Supports both INR and USDT margin modes.
         """
         endpoint = "/exchange/v1/derivatives/futures/positions"
-        res = self._authenticated_request("POST", endpoint, {})
+        payload = {
+            "page": "1",
+            "size": "20",
+            "margin_currency_short_name": ["INR", "USDT"]
+        }
+        res = self._authenticated_request("POST", endpoint, payload)
         if isinstance(res, list):
             return res
         elif isinstance(res, dict) and "positions" in res:
@@ -294,37 +300,46 @@ class CoinDCXClient:
         order_type: str,  # 'market_order', 'limit_order', 'stop_limit'
         total_quantity: float,
         price: Optional[float] = None,
-        leverage: int = 5,
+        leverage: int = 20,
         stop_price: Optional[float] = None,
         take_profit_price: Optional[float] = None,
-        margin_type: str = "isolated"
+        margin_type: str = "isolated",
+        margin_currency_short_name: str = "INR"
     ) -> Dict[str, Any]:
         """
-        Creates a futures order on CoinDCX.
+        Creates a futures order on CoinDCX with nested order structure.
         """
         endpoint = "/exchange/v1/derivatives/futures/orders/create"
         
-        payload: Dict[str, Any] = {
+        order_data: Dict[str, Any] = {
             "pair": pair,
             "side": side.lower(),
-            "order_type": order_type.lower(),
+            "order_type": "market_order" if "market" in order_type.lower() else order_type.lower(),
             "total_quantity": float(total_quantity),
             "leverage": int(leverage),
-            "margin_type": margin_type
+            "position_margin_type": margin_type,
+            "margin_currency_short_name": margin_currency_short_name
         }
         
         if order_type.lower() in ["limit_order", "limit"] and price is not None:
-            payload["price"] = float(price)
-            payload["time_in_force"] = "good_till_cancel"
+            order_data["price"] = float(price)
+            order_data["time_in_force"] = "good_till_cancel"
             
         if stop_price is not None:
-            payload["stop_price"] = float(stop_price)
+            order_data["stop_loss_price"] = float(stop_price)
             
         if take_profit_price is not None:
-            payload["target_price"] = float(take_profit_price)
+            order_data["take_profit_price"] = float(take_profit_price)
 
-        logger.info(f"Placing Live Futures Order: {side.upper()} {total_quantity} {pair} @ {price or 'MARKET'} (Lev: {leverage}x)")
-        return self._authenticated_request("POST", endpoint, payload)
+        payload = {
+            "order": order_data
+        }
+
+        logger.info(f"Placing Live Futures Order: {side.upper()} {total_quantity} {pair} (Margin: {margin_currency_short_name})")
+        res = self._authenticated_request("POST", endpoint, payload)
+        if isinstance(res, list) and len(res) > 0:
+            return res[0]
+        return res
 
     def cancel_futures_order(self, order_id: str) -> Dict[str, Any]:
         """
